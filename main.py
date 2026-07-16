@@ -17,9 +17,10 @@ from PIL import Image, ImageDraw, ImageFont
 # ---------- настройки картинки ----------
 IMAGE_SIZE = 1080      # сторона квадрата в пикселях
 PADDING = 70           # отступы от краёв
-MAX_FONT_SIZE = 64
+MAX_FONT_SIZE = 400    # верхняя граница поиска (подбирается автоматически под текст)
 MIN_FONT_SIZE = 18
 LINE_SPACING = 12      # доп. расстояние между строками
+SAFETY_MARGIN = 0.88   # запас по краям (чтобы влезла пара лишних букв, не впритык)
 
 
 def find_font_path():
@@ -85,23 +86,39 @@ def render_text_image(text, out_path):
     max_width = IMAGE_SIZE - PADDING * 2
     max_height = IMAGE_SIZE - PADDING * 2
 
-    font_size = MAX_FONT_SIZE
-    font = get_font(font_size)
-    lines = wrap_text(draw, text, font, max_width)
-    line_height = (draw.textbbox((0, 0), "Ay", font=font)[3]
-                    - draw.textbbox((0, 0), "Ay", font=font)[1]) + LINE_SPACING
+    # при подборе размера используем зону чуть меньше реальной (запас по краям,
+    # чтобы текст не был впритык и осталось место на пару лишних букв)
+    fit_width = max_width * SAFETY_MARGIN
+    fit_height = max_height * SAFETY_MARGIN
 
-    # подбираем размер шрифта так, чтобы весь текст поместился по высоте,
-    # если это невозможно - уменьшаем шрифт до минимума
-    while font_size > MIN_FONT_SIZE:
-        total_height = line_height * len(lines)
-        if total_height <= max_height:
-            break
-        font_size -= 2
+    def measure(font_size):
         font = get_font(font_size)
-        lines = wrap_text(draw, text, font, max_width)
-        line_height = (draw.textbbox((0, 0), "Ay", font=font)[3]
-                        - draw.textbbox((0, 0), "Ay", font=font)[1]) + LINE_SPACING
+        lines = wrap_text(draw, text, font, fit_width)
+        top, bottom = draw.textbbox((0, 0), "Ay", font=font)[1], draw.textbbox((0, 0), "Ay", font=font)[3]
+        line_height = (bottom - top) + LINE_SPACING
+        total_height = line_height * len(lines)
+        max_line_width = 0
+        for line in lines:
+            if line:
+                bbox = draw.textbbox((0, 0), line, font=font)
+                max_line_width = max(max_line_width, bbox[2] - bbox[0])
+        return font, lines, line_height, total_height, max_line_width
+
+    # ищем максимальный размер шрифта, при котором текст ещё помещается
+    # (и по ширине каждой строки, и по высоте всего блока)
+    best = None
+    for font_size in range(MAX_FONT_SIZE, MIN_FONT_SIZE - 1, -2):
+        font, lines, line_height, total_height, max_line_width = measure(font_size)
+        if total_height <= fit_height and max_line_width <= fit_width:
+            best = (font, lines, line_height, total_height)
+            break
+
+    if best is None:
+        # даже минимальный размер не помещается по высоте - берём минимальный
+        # размер как есть, текст будет продолжаться ниже, а не обрезаться
+        font, lines, line_height, total_height, _ = measure(MIN_FONT_SIZE)
+    else:
+        font, lines, line_height, total_height = best
 
     # если текст небольшой и помещается с запасом - центрируем по вертикали,
     # если текста много (он длиннее картинки) - начинаем сверху и продолжаем вниз
