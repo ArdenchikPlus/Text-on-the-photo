@@ -103,9 +103,14 @@ def render_text_image(text, out_path):
         line_height = (draw.textbbox((0, 0), "Ay", font=font)[3]
                         - draw.textbbox((0, 0), "Ay", font=font)[1]) + LINE_SPACING
 
-    # рисуем строки сверху вниз; если текст всё же длиннее картинки,
-    # он просто продолжается ниже (строка за строкой), не обрезаясь по смыслу
-    y = PADDING
+    # если текст небольшой и помещается с запасом - центрируем по вертикали,
+    # если текста много (он длиннее картинки) - начинаем сверху и продолжаем вниз
+    total_height = line_height * len(lines)
+    if total_height <= max_height:
+        y = PADDING + (max_height - total_height) // 2
+    else:
+        y = PADDING
+
     for line in lines:
         draw.text((PADDING, y), line, font=font, fill="black")
         y += line_height
