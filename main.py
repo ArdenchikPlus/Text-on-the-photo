@@ -112,7 +112,13 @@ def render_text_image(text, out_path):
         y = PADDING
 
     for line in lines:
-        draw.text((PADDING, y), line, font=font, fill="black")
+        if line:
+            bbox = draw.textbbox((0, 0), line, font=font)
+            line_width = bbox[2] - bbox[0]
+        else:
+            line_width = 0
+        x = PADDING + (max_width - line_width) // 2
+        draw.text((x, y), line, font=font, fill="black")
         y += line_height
 
     img.save(out_path, "PNG")
